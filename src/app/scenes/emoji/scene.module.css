@@ -1,0 +1,51 @@
+.box { --field: #f2f3f5; --ink: #1d1d1f; --quiet: #8a8a91; --title: #86868b; --off: #d1d1d6; --over: #e5e5ea; --picked: rgb(10 124 255 / .2); --ring: rgb(0 0 0 / .045); position: relative; width: min(19em, 100%); color: var(--ink); font-size: var(--size, 32px); }
+.box[data-dark] { --field: #252529; --ink: #f5f5f7; --quiet: #98989f; --title: #8e8e93; --off: #48484e; --over: #38383e; --picked: rgb(90 165 255 / .42); --ring: rgb(255 255 255 / .07); }
+.field[data-sky="sun"] { background: #ffedb8; }
+.field[data-sky="night"] { background: #12172b; }
+.sky { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.field { position: relative; overflow: hidden; height: 2.625em; padding: 0 4em 0 1em; border-radius: 1.3125em; background: var(--field); box-shadow: inset 0 0 0 1px var(--ring), 0 4px 20px rgb(0 0 0 / .035); cursor: text; transition: background-color .9s ease, box-shadow .3s ease; contain: layout style; }
+.box[data-dark] .field { box-shadow: inset 0 0 0 1px var(--ring), 0 8px 28px rgb(0 0 0 / .32); }
+.line { position: relative; height: 2.625em; padding: .5625em 0; overflow: auto hidden; scrollbar-width: none; outline: 0; caret-color: #0a7cff; color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; font-size: 1em; line-height: 1.5; letter-spacing: -.01em; white-space: pre; transition: color .6s ease; }
+.line::-webkit-scrollbar { display: none; }
+.field[data-sky="sun"] .line { --ink: #1d1d1f; }
+.field[data-sky="night"] .line { --picked: rgb(90 165 255 / .42); --ink: #fff; }
+.line::selection, .line ::selection { background: var(--picked); color: var(--ink); }
+.one { position: relative; display: inline-block; user-select: all; }
+.one[data-picked] { background: var(--picked); }
+.one::selection, .one ::selection { background: transparent; }
+.one > * { display: inline-block; }
+.picture { display: inline-block; width: 1em; height: 1em; vertical-align: -.1em; user-select: none; }
+.long { height: 1.3em; vertical-align: -.22em; }
+.old { position: absolute; top: 0; pointer-events: none; }
+
+.chat { position: absolute; bottom: calc(100% + .45em); left: 0; right: 0; z-index: 2; display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: .3em; max-height: var(--room, none); pointer-events: none; }
+.bubble { position: relative; flex: none; overflow: hidden; max-width: 100%; border-radius: .9375em; background: #0a7cff; color: #fff; box-shadow: 0 3px 14px rgb(10 124 255 / .18); transform-origin: 0 0; pointer-events: auto; cursor: pointer; transition: filter .18s ease; will-change: transform; }
+.bubble:hover { filter: brightness(1.04); }
+.said { box-sizing: border-box; font: 1em/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; letter-spacing: -.01em; white-space: pre; overflow-wrap: anywhere; }
+.said > span { display: inline-block; }
+
+.send { position: absolute; top: .625em; right: .625em; display: grid; place-items: center; overflow: hidden; width: 1.375em; height: 1.375em; padding: 0; border: 0; border-radius: 50%; background: #0a7cff; color: #fff; font: inherit; cursor: pointer; transition: background-color .2s ease, scale .2s ease; }
+.send svg, .smiley svg { width: .875em; height: .875em; }
+.send:disabled { background: var(--off); cursor: default; }
+.send:active:not(:disabled) { scale: .9; }
+.field[data-sky="night"] + .send:disabled { background: #3a4160; }
+@media (hover: hover) { .send:hover:not(:disabled) { background: #0070f0; } }
+
+.smiley { position: absolute; top: .5625em; right: 2.25em; display: grid; place-items: center; width: 1.5em; height: 1.5em; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--quiet); font: inherit; cursor: pointer; transition: color .15s ease, background-color .15s ease, scale .2s ease; }
+.box .field[data-sky="night"] ~ .smiley { color: #c9cfdf; }
+.box .smiley:hover, .box .smiley[aria-expanded="true"] { color: var(--ink); }
+.smiley:active { scale: .9; }
+.panel { position: absolute; z-index: 20; top: calc(100% + .375em); left: 0; right: 0; overflow: hidden; border-radius: 1em; background: var(--field); box-shadow: 0 20px 54px rgb(0 0 0 / .12), inset 0 0 0 1px var(--ring); opacity: 0; scale: .96; translate: 0 -.25em; transform-origin: calc(100% - 3em) 0; transition: opacity .12s ease, scale .16s ease-in, translate .16s ease-in, visibility 0s .16s; visibility: hidden; will-change: transform, opacity; contain: layout style; }
+.box[data-dark] .panel { box-shadow: 0 24px 60px rgb(0 0 0 / .52), inset 0 0 0 1px var(--ring); }
+.panel[data-open] { opacity: 1; scale: 1; translate: 0 0; visibility: visible; transition: opacity .14s ease, scale .32s cubic-bezier(.2, .9, .25, 1), translate .32s cubic-bezier(.2, .9, .25, 1); }
+.scroll { max-height: var(--panel, min(9.875em, calc(46dvh - 56px))); padding: .2em var(--side, .625em) .625em; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+.scroll::-webkit-scrollbar { display: none; }
+.title { margin: 0; padding: 1em .4615em .42em; color: var(--title); font: 600 max(11px, .375em)/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", system-ui, sans-serif; letter-spacing: .01em; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(30px, 1.5625em), 1fr)); }
+.pick { display: grid; place-items: center; height: max(34px, 1.5625em); padding: 0; border: 0; border-radius: .5em; background: none; font: 1em/1 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", system-ui, sans-serif; cursor: pointer; transition: background-color .12s ease, scale .2s ease; user-select: none; -webkit-tap-highlight-color: transparent; }
+.pick:active { scale: .86; }
+@media (hover: hover) { .pick:hover { background: var(--over); } }
+.smiley:focus-visible, .pick:focus-visible { outline: 2px solid #0a7cff; outline-offset: -2px; }
+.send:focus-visible { outline: 2px solid #0a7cff; outline-offset: 2px; }
+@media (max-width: 520px) { .field { padding: 0 3.5em 0 .75em; } .send { right: .5625em; } .smiley { right: 1.9375em; } }
+@media (prefers-reduced-motion: reduce) { .panel, .panel[data-open], .smiley, .pick { transition-duration: 0s; transition-delay: 0s; } }
