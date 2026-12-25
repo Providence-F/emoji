@@ -287,4 +287,9 @@
     top: 14px;
     right: 14px;
   }
+  .stage {
+    transform: translateY(-4dvh);
+    --room: min(32dvh, 240px);
+    --panel: min(12em, calc(48dvh - 24px));
+  }
 }

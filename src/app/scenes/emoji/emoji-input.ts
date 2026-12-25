@@ -53,7 +53,9 @@ function show(node: HTMLElement, { emoji, picture, drawing, wide, tall }: Look) 
   const image = new Image(); image.src = picture; image.alt = emoji; image.className = css.picture; image.draggable = false; node.replaceChildren(image);
 }
 
-const touch = () => matchMedia("(pointer: coarse)").matches;
+const isTouchDevice = () =>
+  matchMedia("(pointer: coarse)").matches ||
+  (navigator.maxTouchPoints > 0 && matchMedia("(hover: none)").matches);
 
 function picture(members: string[], look: Look) {
   const slot = document.createElement("span"), word = document.createElement("span");
@@ -69,6 +71,7 @@ export function createEmojiInput(options: {
   onBubbleSelect?: (bubble: HTMLElement) => void;
 } = {}): EmojiInputInstance {
   const { start = "", autoFocus = false, dark = false, onStateChange, onBubbleSelect } = options;
+  const touchMode = isTouchDevice();
 
   const box = document.createElement("div");
   box.className = css.box;
@@ -92,7 +95,8 @@ export function createEmojiInput(options: {
 
   const line = document.createElement("div");
   line.className = css.line;
-  line.contentEditable = "true";
+  // On touch devices, start with contentEditable disabled so the OS keyboard never pops up uninvited
+  line.contentEditable = touchMode ? "false" : "true";
   line.setAttribute("role", "textbox");
   line.setAttribute("aria-label", "Message");
   line.setAttribute("data-empty", "");
@@ -112,14 +116,40 @@ export function createEmojiInput(options: {
   sendBtn.innerHTML = `<svg viewBox="0 0 28 28" width="28" height="28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 22V6.5M7.5 12.5 14 6l6.5 6.5"/><path d="M14 22V6.5M7.5 12.5 14 6l6.5 6.5" style="transform:translateY(30px)"/></svg>`;
   const arrow = sendBtn.firstElementChild as SVGSVGElement;
 
-  let quiet = false;
-  const setQuiet = (next: boolean) => {
-    quiet = next;
-    if (quiet) line.setAttribute("inputmode", "none");
-    else line.removeAttribute("inputmode");
+  const words = new Intl.Segmenter("en", { granularity: "grapheme" });
+  let timer = 0, snowing = 0, stop: (() => void) | null = null, measureRaf = 0;
+
+  const setKeyboardActive = (active: boolean) => {
+    if (!touchMode) return;
+    if (active) {
+      line.contentEditable = "true";
+      line.removeAttribute("inputmode");
+      line.focus({ preventScroll: true });
+      const sel = getSelection();
+      if (sel) {
+        sel.selectAllChildren(line);
+        sel.collapseToEnd();
+      }
+    } else {
+      line.blur();
+      line.contentEditable = "false";
+      line.setAttribute("inputmode", "none");
+    }
+  };
+
+  const insertEmojiDirect = (emoji: string) => {
+    const tail = line.lastChild;
+    if (tail instanceof Text) tail.appendData(emoji);
+    else line.append(document.createTextNode(emoji));
+    typed();
+    line.scrollLeft = line.scrollWidth;
   };
 
   const insertEmoji = (emoji: string) => {
+    if (touchMode && line.contentEditable !== "true") {
+      insertEmojiDirect(emoji);
+      return;
+    }
     const at = getSelection();
     line.focus({ preventScroll: true });
     if (!at?.focusNode || !line.contains(at.focusNode)) {
@@ -129,23 +159,63 @@ export function createEmojiInput(options: {
     document.execCommand("insertText", false, emoji);
   };
 
-  const picker = createPicker(
-    "emoji-picker-panel",
-    next => {
-      if (touch()) {
-        if (next) line.blur();
-        setQuiet(next);
+  const deleteLast = () => {
+    stop?.();
+    while (line.lastChild) {
+      const last = line.lastChild;
+      if (last instanceof Text) {
+        const cleaned = last.data.replaceAll(KEEP, "");
+        if (!cleaned) {
+          last.remove();
+          continue;
+        }
+        const segs = [...words.segment(last.data)];
+        while (segs.length && segs[segs.length - 1].segment === KEEP) segs.pop();
+        if (segs.length) {
+          last.data = segs.slice(0, -1).map(s => s.segment).join("");
+          if (!last.data.replaceAll(KEEP, "")) last.remove();
+          break;
+        }
+        last.remove();
+      } else {
+        last.remove();
+        break;
       }
-      picker.setOpen(next);
+    }
+    typed();
+    line.scrollLeft = line.scrollWidth;
+  };
+
+  const picker = createPicker({
+    id: "emoji-picker-panel",
+    touchMode,
+    onToggle(next) {
+      if (touchMode) {
+        if (next) {
+          // Switching from system keyboard to Emoji Picker
+          setKeyboardActive(false);
+          picker.setOpen(true);
+        } else {
+          // Clicking the keyboard icon while picker is open: summon system keyboard on demand
+          picker.setOpen(false);
+          setKeyboardActive(true);
+        }
+      } else {
+        picker.setOpen(next);
+      }
     },
-    insertEmoji
-  );
+    onPick: insertEmoji,
+    onBackspace: deleteLast,
+  });
 
   field.addEventListener("pointerdown", event => {
-    if (quiet) {
-      line.blur();
-      setQuiet(false);
-      picker.setOpen(false);
+    if (touchMode) {
+      // On mobile: tapping the input opens/keeps the built-in Emoji Picker instead of surprising with OS keyboard
+      if (line.contentEditable !== "true") {
+        event.preventDefault();
+        if (!picker.isOpen()) picker.setOpen(true);
+      }
+      return;
     }
     if (!line.contains(event.target as Node)) {
       event.preventDefault();
@@ -155,15 +225,22 @@ export function createEmojiInput(options: {
     }
   });
 
+  // On mobile, if user dismisses the OS keyboard (blur), keep switching back to picker clean
+  if (touchMode) {
+    line.addEventListener("blur", () => {
+      if (!picker.isOpen()) {
+        line.contentEditable = "false";
+        line.setAttribute("inputmode", "none");
+      }
+    });
+  }
+
   box.append(chat, field, sendBtn, picker.button, picker.panel);
 
   const snow = snowfall(sky, line);
   const air = skies(behind, line);
-  const words = new Intl.Segmenter("en", { granularity: "grapheme" });
-  let timer = 0, snowing = 0, stop: (() => void) | null = null, measureRaf = 0;
   const sent = new Map<Element, () => void>();
 
-  // Defer pre-warming the single turned deer SVG so first paint is never delayed
   const prewarm = () => paint(becomes([TURNED]).drawing!);
   const ric = (globalThis as typeof globalThis & { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback;
   if (ric) ric(prewarm);
@@ -174,6 +251,7 @@ export function createEmojiInput(options: {
     const hasContent = Boolean(line.querySelector("[data-emoji]") || line.textContent!.replaceAll(KEEP, "").trim());
     const hasBubbles = Boolean(chat.children.length);
     const currentSky = field.dataset.sky ?? "";
+    picker.setCanDelete(hasContent);
     if (hasContent !== lastState.hasContent || hasBubbles !== lastState.hasBubbles || currentSky !== lastState.sky) {
       lastState = { hasContent, hasBubbles, sky: currentSky };
       onStateChange?.(lastState);
@@ -259,8 +337,11 @@ export function createEmojiInput(options: {
     const [slot, word] = picture(members, next);
     range.insertNode(document.createTextNode(KEEP)); range.insertNode(slot);
     const held = document.activeElement;
-    line.normalize(); if (left !== null) caretBefore(left); else if (side === 0 && slot.nextSibling) caret!.collapse(slot.nextSibling, 1);
-    if (held instanceof HTMLElement && held !== document.activeElement && held !== document.body) held.focus({ preventScroll: true });
+    line.normalize();
+    if (!touchMode || line.contentEditable === "true") {
+      if (left !== null) caretBefore(left); else if (side === 0 && slot.nextSibling) caret!.collapse(slot.nextSibling, 1);
+      if (held instanceof HTMLElement && held !== document.activeElement && held !== document.body) held.focus({ preventScroll: true });
+    }
     if (still || matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
 
     snow.shed(first.box.left - line.getBoundingClientRect().left + line.scrollLeft);
@@ -333,7 +414,9 @@ export function createEmojiInput(options: {
     }
 
     line.replaceChildren(); line.scrollLeft = 0;
-    if (!touch() || document.activeElement === line) line.focus({ preventScroll: true });
+    if (!touchMode || (line.contentEditable === "true" && document.activeElement === line)) {
+      line.focus({ preventScroll: true });
+    }
     empty(); weather();
 
     const roof = Math.max(8, at.top - (parseFloat(getComputedStyle(chat).maxHeight) || at.top) - 12 * unit);
@@ -360,7 +443,7 @@ export function createEmojiInput(options: {
     for (const node of [...line.childNodes]) if (node instanceof Text) for (let from = node.data.lastIndexOf(TURNED); from >= 0; from = node.data.lastIndexOf(TURNED)) {
       const caret = at?.focusNode === node ? at.focusOffset : -1, after = node.splitText(from); after.deleteData(0, TURNED.length); if (after.data[0] === "\uFE0F") after.deleteData(0, 1);
       if (after.data[0] !== KEEP) after.insertData(0, KEEP); line.insertBefore(picture([TURNED], becomes([TURNED]))[0], after);
-      if (caret > from) at!.collapse(after, Math.min(after.length, Math.max(1, caret - from - TURNED.length + 1)));
+      if ((!touchMode || line.contentEditable === "true") && caret > from) at!.collapse(after, Math.min(after.length, Math.max(1, caret - from - TURNED.length + 1)));
     }
   };
   const typed = () => { turn(); empty(); weather(true); rest(); };
@@ -390,11 +473,15 @@ export function createEmojiInput(options: {
   line.addEventListener("keydown", keys);
   line.addEventListener("drawn", drawing);
 
-  // Initialize once attached to the DOM
   requestAnimationFrame(() => {
     if (start && !line.hasChildNodes()) { line.textContent = start; turn(); gather(true); }
     empty(); weather();
-    if (autoFocus) line.focus();
+    if (touchMode) {
+      // On mobile: open the built-in Emoji Picker automatically instead of popping up the OS keyboard
+      picker.setOpen(true);
+    } else if (autoFocus) {
+      line.focus();
+    }
     line.dataset.ready = "";
   });
 
